@@ -1745,9 +1745,11 @@ body.is-resizing-job, body.is-resizing-job * { cursor: ew-resize !important; }
 /* Fortschritt: Kennzahlen und Balken links, Grafik mit 30-CP-Gerade und Regressionsgerade rechts */
 .prog { margin: var(--space-8) 0 var(--space-6); }
 .iv.iv-lern { color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.ag-lec__t { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
+.ag-lec .tuda-date-chip { box-shadow: inset 0 0 0 2px var(--primary); }
 .iv.iv-lern span { color: var(--on-primary-subtle); font-weight: var(--font-weight-semibold); }
-.lec-end { position: absolute; top: 46px; height: 20px; border-left: 2px solid var(--primary); }
-.lec-end span { position: absolute; top: 22px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
+.lec-end { position: absolute; top: 38px; height: 36px; margin-left: -2px; border-left: 4px solid var(--primary); border-radius: 2px; }
+.lec-end span { position: absolute; top: 38px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
 .prog-card { grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: var(--space-4) var(--space-6); align-items: start; }
 @media (max-width: 959.98px) { .prog-card { grid-template-columns: minmax(0, 1fr); } }
 .prog-side, .prog-main { display: grid; gap: var(--space-3); min-width: 0; }
@@ -4094,11 +4096,7 @@ function renderExams(){
   $('#ex-sub').textContent = sum.join(' · ');
   h += regHintHTML(s);
   const lecEnd = lectureEnd(t.key);
-  if (lecEnd && main.length && !pf.ref){
-    const d = daysBetween(lecEnd, main[0].x.date);
-    h += '<div class="tuda-alert">'+ic('calendar')+'<div class="tuda-alert__content"><p class="tuda-alert__title">'+(d > 0 ? d+(d===1 ? ' Tag' : ' Tage')+' zwischen Vorlesungsende und erster Klausur' : 'Die erste Klausur liegt noch in der Vorlesungszeit')+'</p>'+
-      '<p class="tuda-alert__text">Die Vorlesungen enden am '+fmtD(lecEnd)+', die erste Klausur ist am '+fmtD(main[0].x.date)+'.</p></div></div>';
-  } else if (lecEnd && pf.ref){
+  if (lecEnd && pf.ref){
     h += '<div class="tuda-alert">'+ic('calendar')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Die Vorlesungen enden am '+fmtD(lecEnd)+'</p>'+
       '<p class="tuda-alert__text">Wie viel Zeit bis zur ersten Klausur bleibt, siehst du, sobald der Prüfungsplan für das '+esc(t.label)+' erscheint.</p></div></div>';
   }
@@ -4118,7 +4116,7 @@ function renderExams(){
       '<div class="sev-legend"><span class="sev-bad">'+ic('alert-octagon')+'höchstens 1 Tag</span><span class="sev-warn">'+ic('alert-triangle')+'2–3 Tage</span><span class="sev-ok">'+ic('check-circle')+'ab 4 Tagen</span></div></div>'+
       '<div class="strip-wrap">'+stripHTML(main, pf.ref ? null : lectureEnd(t.key))+'</div></section>';
     const slN = entries.length - main.length;
-    h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today)+'</ul></section></div>'+
+    h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today, pf.ref ? null : lectureEnd(t.key))+'</ul></section></div>'+
       '<div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Kalender</h3><p>Klick auf einen Klausurtag springt zum Termin</p></div><div class="months">'+monthsHTML(entries, main, today)+'</div></section>'+
       (without.length ? noExamHTML(without) : '')+'</div></div>';
   }
@@ -4139,7 +4137,7 @@ function stripHTML(main, lec){
   h += '<span class="axis"></span>';
   if (lecOk){
     const g = daysBetween(lec, days[0]), a = pos(lec), b = pos(days[0]), txt = g+(g===1 ? ' Tag' : ' Tage');
-    h += '<span class="iv iv-lern" style="left:'+a+'%;width:'+(b-a)+'%" title="'+txt+' zwischen Vorlesungsende ('+fmtD(lec, false)+') und erster Klausur"><span>'+txt+' Lernzeit</span></span>'+
+    h += '<span class="iv iv-lern" style="left:'+a+'%;width:'+(b-a)+'%" title="'+txt+' zwischen Vorlesungsende ('+fmtD(lec, false)+') und erster Klausur"><span>'+g+(g>=4 ? ' Tage' : ' T.')+'</span></span>'+
       '<span class="lec-end" style="left:'+a+'%"><span>Vorlesungsende</span></span>';
   }
   for (let i=1; i<days.length; i++){
@@ -4154,15 +4152,23 @@ function stripHTML(main, lec){
   }
   return h + '</div>';
 }
-function agendaHTML(entries, today){
+function agendaHTML(entries, today, lec){
   const gaps = entries.filter(e=>!e.sl && e.gap!=null).map(e=>e.gap);
+  const firstMain = entries.find(e=>!e.sl), lg = lec && firstMain ? daysBetween(lec, firstMain.x.date) : null, lecOk = lg!=null && lg >= 1 && lg <= 42;
+  if (lecOk) gaps.push(lg);
   const maxGap = Math.max(1, ...gaps);
   let h = '';
+  if (lecOk){
+    const d = parseD(lec);
+    h += '<li><div class="tuda-list__item ag-lec" data-date="'+lec+'"><span class="tuda-date-chip" title="'+esc(fmtD(lec))+'"><span class="tuda-date-chip__day">'+pad(d.getDate())+'</span><span class="tuda-date-chip__month">'+MON_S[d.getMonth()]+'</span></span>'+
+      '<span class="tuda-list__content"><span class="ag-lec__t">Ende der Vorlesungszeit</span><span class="tuda-list__meta">'+WD_LONG[d.getDay()]+' · letzter Tag der Lehrveranstaltungen</span></span></div></li>';
+  }
   for (const e of entries){
-    if (!e.sl && e.gap!=null){
-      const g = e.gap, sv = g===0 ? 'bad' : sev(g);
+    const lecGap = lecOk && e===firstMain;
+    if (lecGap || (!e.sl && e.gap!=null)){
+      const g = lecGap ? lg : e.gap, sv = g===0 ? 'bad' : sev(g);
       const label = g===0 ? 'Gleicher Tag' : g===1 ? '1 Tag Abstand' : g+' Tage Abstand';
-      const note = g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
+      const note = lecGap ? 'bis zur ersten Klausur' : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
       h += '<li class="ag-gap sev-'+sv+'">'+ic(SEV_ICON[sv])+'<span>'+label+'</span><span class="gtrack" aria-hidden="true"><i style="width:'+(g===0?100:Math.max(6, g/maxGap*100))+'%"></i></span>'+(note?'<small>'+note+'</small>':'')+'</li>';
     }
     const d = parseD(e.x.date), st = statusOf(e.m.key), tags = [];
