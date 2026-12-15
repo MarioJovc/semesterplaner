@@ -1745,11 +1745,9 @@ body.is-resizing-job, body.is-resizing-job * { cursor: ew-resize !important; }
 /* Fortschritt: Kennzahlen und Balken links, Grafik mit 30-CP-Gerade und Regressionsgerade rechts */
 .prog { margin: var(--space-8) 0 var(--space-6); }
 .iv.iv-lern { color: color-mix(in srgb, var(--primary) 45%, transparent); }
-.ag-lec__t { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
-.ag-lec .tuda-date-chip { box-shadow: inset 0 0 0 2px var(--primary); }
 .iv.iv-lern span { color: var(--on-primary-subtle); font-weight: var(--font-weight-semibold); }
-.lec-end { position: absolute; top: 38px; height: 36px; margin-left: -2px; border-left: 4px solid var(--primary); border-radius: 2px; }
-.lec-end span { position: absolute; top: 38px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
+.lec-end { position: absolute; top: 46px; height: 20px; margin-left: -2px; border-left: 4px solid var(--primary); border-radius: 2px; }
+.lec-end span { position: absolute; top: 24px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
 .prog-card { grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: var(--space-4) var(--space-6); align-items: start; }
 @media (max-width: 959.98px) { .prog-card { grid-template-columns: minmax(0, 1fr); } }
 .prog-side, .prog-main { display: grid; gap: var(--space-3); min-width: 0; }
@@ -4158,17 +4156,12 @@ function agendaHTML(entries, today, lec){
   if (lecOk) gaps.push(lg);
   const maxGap = Math.max(1, ...gaps);
   let h = '';
-  if (lecOk){
-    const d = parseD(lec);
-    h += '<li><div class="tuda-list__item ag-lec" data-date="'+lec+'"><span class="tuda-date-chip" title="'+esc(fmtD(lec))+'"><span class="tuda-date-chip__day">'+pad(d.getDate())+'</span><span class="tuda-date-chip__month">'+MON_S[d.getMonth()]+'</span></span>'+
-      '<span class="tuda-list__content"><span class="ag-lec__t">Ende der Vorlesungszeit</span><span class="tuda-list__meta">'+WD_LONG[d.getDay()]+' · letzter Tag der Lehrveranstaltungen</span></span></div></li>';
-  }
   for (const e of entries){
     const lecGap = lecOk && e===firstMain;
     if (lecGap || (!e.sl && e.gap!=null)){
       const g = lecGap ? lg : e.gap, sv = g===0 ? 'bad' : sev(g);
       const label = g===0 ? 'Gleicher Tag' : g===1 ? '1 Tag Abstand' : g+' Tage Abstand';
-      const note = lecGap ? 'bis zur ersten Klausur' : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
+      const note = lecGap ? 'nach dem Vorlesungsende am '+fmtD(lec, false) : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
       h += '<li class="ag-gap sev-'+sv+'">'+ic(SEV_ICON[sv])+'<span>'+label+'</span><span class="gtrack" aria-hidden="true"><i style="width:'+(g===0?100:Math.max(6, g/maxGap*100))+'%"></i></span>'+(note?'<small>'+note+'</small>':'')+'</li>';
     }
     const d = parseD(e.x.date), st = statusOf(e.m.key), tags = [];
