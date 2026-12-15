@@ -1750,6 +1750,10 @@ body.is-resizing-job, body.is-resizing-job * { cursor: ew-resize !important; }
 .ag-lec__t { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
 .iv.iv-lern span { color: var(--on-primary-subtle); font-weight: var(--font-weight-semibold); }
 .lec-end { position: absolute; top: 46px; height: 20px; margin-left: -2px; border-left: 4px solid var(--primary); border-radius: 2px; }
+.lec-end.lec-end--left span { transform: translateX(calc(-100% + 2px)); }
+.lec-end.lec-end--in span { top: -16px; transform: translateX(calc(-100% - 8px)); }
+.lec-end.lec-end--on { top: 38px; height: 32px; }
+.lec-end.lec-end--on span { top: -8px; }
 .lec-end span { position: absolute; top: 24px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
 .prog-card { grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: var(--space-4) var(--space-6); align-items: start; }
 @media (max-width: 959.98px) { .prog-card { grid-template-columns: minmax(0, 1fr); } }
@@ -3278,8 +3282,9 @@ const SEM_KIND_KEYS = ['study','leave','abroad'];
 const LEAVE_BLOCK = 'Im Urlaubssemester planst du keine Module, nur Praktika.';
 
 /* Vorlesungszeiten der TU Darmstadt: Beginn und Ende der Lehrveranstaltungen.
-   Quelle: tu-darmstadt.de/studieren/studierende_tu/semestermine, Stand Dezember 2026. Ältere Semester stehen dort nicht mehr. */
+   Quelle: tu-darmstadt.de/studieren/studierende_tu/semestermine, Stand Dezember 2026; WiSe 2025/26 und SoSe 2026 aus der früheren Fassung derselben Seite. */
 const LECTURES = {
+  WS2025:['2025-10-13','2026-02-13'], SS2026:['2026-04-13','2026-07-17'],
   WS2026:['2026-10-12','2027-02-12'], SS2027:['2027-04-12','2027-07-16'], WS2027:['2027-10-11','2028-02-11'], SS2028:['2028-04-18','2028-07-21'],
   WS2028:['2028-10-16','2029-02-16'], SS2029:['2029-04-16','2029-07-20'], WS2029:['2029-10-15','2030-02-15'], SS2030:['2030-04-23','2030-07-26'], WS2030:['2030-10-14','2031-02-14']
 };
@@ -4112,7 +4117,7 @@ function renderExams(){
       '<div class="sev-legend"><span class="sev-bad">'+ic('alert-octagon')+'höchstens 1 Tag</span><span class="sev-warn">'+ic('alert-triangle')+'2–3 Tage</span><span class="sev-ok">'+ic('check-circle')+'ab 4 Tagen</span></div></div>'+
       '<div class="strip-wrap">'+stripHTML(main, gapLec)+'</div></section>';
     const slN = entries.length - main.length;
-    h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today, lecEnd, gapLec, pf.ref ? 'bis zur ersten Klausur, geschätzt nach dem '+termShort(pf.plan) : '')+'</ul></section></div>'+
+    h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today, lecEnd, gapLec, pf.ref ? termShort(pf.plan) : '')+'</ul></section></div>'+
       '<div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Kalender</h3><p>Klick auf einen Klausurtag springt zum Termin</p></div><div class="months">'+monthsHTML(entries, main, today)+'</div></section>'+
       (without.length ? noExamHTML(without) : '')+'</div></div>';
   }
@@ -4121,8 +4126,10 @@ function renderExams(){
 }
 function stripHTML(main, lec){
   const days = [...new Set(main.map(e=>e.x.date))].sort();
-  const lecOk = !!lec && daysBetween(lec, days[0]) >= 1 && daysBetween(lec, days[0]) <= 42;
-  const first = parseD(lecOk ? lec : days[0]), last = parseD(days[days.length-1]);
+  const lg = lec ? daysBetween(lec, days[0]) : null, lecOk = lg!=null && lg >= 1 && lg <= 63;
+  const lecIn = lg!=null && lg <= 0 && lec <= days[days.length-1], tight = lecOk && lg <= 3;   // knapp oder Klausur vor Vorlesungsende: Beschriftung links vom Strich
+  const d0 = parseD(days[0]), roomLeft = lecIn && daysBetween(toISO(addDays(d0, -((d0.getDay()+6)%7))), lec) < 6;   // links vom Strich fehlt Platz: eine Woche früher beginnen
+  const first = lecOk ? addDays(parseD(lec), tight ? -7 : 0) : addDays(d0, roomLeft ? -7 : 0), last = parseD(days[days.length-1]);
   const start = addDays(first, -((first.getDay()+6)%7));
   const end = addDays(last, 7 - ((last.getDay()+6)%7));
   const startISO = toISO(start);
@@ -4134,7 +4141,9 @@ function stripHTML(main, lec){
   if (lecOk){
     const g = daysBetween(lec, days[0]), a = pos(lec), b = pos(days[0]), txt = g+(g===1 ? ' Tag' : ' Tage');
     h += '<span class="iv iv-lern" style="left:'+a+'%;width:'+(b-a)+'%" title="'+txt+' zwischen Vorlesungsende ('+fmtD(lec, false)+') und erster Klausur"><span>'+g+(g>=4 ? ' Tage' : ' T.')+'</span></span>'+
-      '<span class="lec-end" style="left:'+a+'%"><span>Vorlesungsende</span></span>';
+      '<span class="lec-end'+(tight ? ' lec-end--left' : '')+'" style="left:'+a+'%"><span>Vorlesungsende</span></span>';
+  } else if (lecIn){
+    h += '<span class="lec-end lec-end--in'+(lg===0 ? ' lec-end--on' : '')+'" style="left:'+pos(lec)+'%" title="Vorlesungsende '+fmtD(lec, false)+', die erste Klausur liegt noch in der Vorlesungszeit"><span>Vorlesungsende</span></span>';
   }
   for (let i=1; i<days.length; i++){
     const g = daysBetween(days[i-1], days[i]), a = pos(days[i-1]), b = pos(days[i]);
@@ -4148,19 +4157,20 @@ function stripHTML(main, lec){
   }
   return h + '</div>';
 }
-function agendaHTML(entries, today, lec, gapLec, gapNote){
+function agendaHTML(entries, today, lec, gapLec, refTerm){
   const gaps = entries.filter(e=>!e.sl && e.gap!=null).map(e=>e.gap);
-  const firstMain = entries.find(e=>!e.sl), lg = gapLec && firstMain ? daysBetween(gapLec, firstMain.x.date) : null, lecOk = lg!=null && lg >= 1 && lg <= 42;
-  if (lecOk) gaps.push(lg);
+  const firstMain = entries.find(e=>!e.sl), lg = gapLec && firstMain ? daysBetween(gapLec, firstMain.x.date) : null, lecOk = lg!=null;
+  if (lg > 0) gaps.push(lg);
   const maxGap = Math.max(1, ...gaps);
   let h = lec ? '<li class="ag-lec"><span class="ag-lec__mark" aria-hidden="true"></span><span class="ag-lec__t">Vorlesungsende</span><span>'+fmtD(lec)+'</span></li>' : '';
   for (const e of entries){
     const lecGap = lecOk && e===firstMain;
     if (lecGap || (!e.sl && e.gap!=null)){
-      const g = lecGap ? lg : e.gap, sv = g===0 ? 'bad' : sev(g);
-      const label = g===0 ? 'Gleicher Tag' : g===1 ? '1 Tag Abstand' : g+' Tage Abstand';
-      const note = lecGap ? (gapNote || 'bis zur ersten Klausur') : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
-      h += '<li class="ag-gap sev-'+sv+'">'+ic(SEV_ICON[sv])+'<span>'+label+'</span><span class="gtrack" aria-hidden="true"><i style="width:'+(g===0?100:Math.max(6, g/maxGap*100))+'%"></i></span>'+(note?'<small>'+note+'</small>':'')+'</li>';
+      const g = lecGap ? lg : e.gap, sv = g<=0 ? 'bad' : sev(g);
+      const label = g<=0 ? (lecGap ? 'Kein Abstand' : 'Gleicher Tag') : g===1 ? '1 Tag Abstand' : g+' Tage Abstand';
+      const note = lecGap ? (g>0 ? (refTerm ? 'wie im '+refTerm+' (Vorlesungsende '+fmtD(gapLec, false)+')' : 'bis zur ersten Klausur')
+          : (g===0 ? 'erste Klausur am letzten Vorlesungstag' : 'erste Klausur '+(-g)+(g===-1 ? ' Tag' : ' Tage')+' vor Vorlesungsende')+(refTerm ? ' im '+refTerm : '')) : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
+      h += '<li class="ag-gap sev-'+sv+'">'+ic(SEV_ICON[sv])+'<span>'+label+'</span><span class="gtrack" aria-hidden="true"><i style="width:'+(g<=0?100:Math.max(6, g/maxGap*100))+'%"></i></span>'+(note?'<small>'+note+'</small>':'')+'</li>';
     }
     const d = parseD(e.x.date), st = statusOf(e.m.key), tags = [];
     if (e.overlap) tags.push('<span class="tuda-badge tuda-badge--error">'+ic('alert-octagon')+'Überschneidung</span>');
