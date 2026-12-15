@@ -1744,6 +1744,10 @@ body.is-resizing-job, body.is-resizing-job * { cursor: ew-resize !important; }
 .add-chev { width: 14px; height: 14px; margin-left: -2px; opacity: 0.7; }
 /* Fortschritt: Kennzahlen und Balken links, Grafik mit 30-CP-Gerade und Regressionsgerade rechts */
 .prog { margin: var(--space-8) 0 var(--space-6); }
+.iv.iv-lern { color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.iv.iv-lern span { color: var(--on-primary-subtle); font-weight: var(--font-weight-semibold); }
+.lec-end { position: absolute; top: 46px; height: 20px; border-left: 2px solid var(--primary); }
+.lec-end span { position: absolute; top: 22px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
 .prog-card { grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr); gap: var(--space-4) var(--space-6); align-items: start; }
 @media (max-width: 959.98px) { .prog-card { grid-template-columns: minmax(0, 1fr); } }
 .prog-side, .prog-main { display: grid; gap: var(--space-3); min-width: 0; }
@@ -3270,6 +3274,26 @@ const SEM_KINDS = {
 const SEM_KIND_KEYS = ['study','leave','abroad'];
 const LEAVE_BLOCK = 'Im Urlaubssemester planst du keine Module, nur Praktika.';
 
+/* Vorlesungszeiten der TU Darmstadt: Beginn und Ende der Lehrveranstaltungen.
+   Quelle: tu-darmstadt.de/studieren/studierende_tu/semestermine, Stand Dezember 2026. Ältere Semester stehen dort nicht mehr. */
+const LECTURES = {
+  WS2026:['2026-10-12','2027-02-12'], SS2027:['2027-04-12','2027-07-16'], WS2027:['2027-10-11','2028-02-11'], SS2028:['2028-04-18','2028-07-21'],
+  WS2028:['2028-10-16','2029-02-16'], SS2029:['2029-04-16','2029-07-20'], WS2029:['2029-10-15','2030-02-15'], SS2030:['2030-04-23','2030-07-26'], WS2030:['2030-10-14','2031-02-14']
+};
+function lectureEnd(key){ return LECTURES[key] ? LECTURES[key][1] : null; }
+/* Module, die im nächsten Semester außerhalb ihres Turnus geschrieben werden: Veranstaltung und Anmeldung liegen in diesem Semester */
+function regHints(s){
+  if (s >= state.semCount) return [];
+  const season = termOf(s).season;
+  return modsInSem(s+1).filter(m=>m.def.turnus===season && statusOf(m.key)!=='passed');
+}
+function regHintHTML(s){
+  const r = regHints(s); if (!r.length) return '';
+  const names = r.map(m=>m.def.name), list = names.length > 1 ? names.slice(0, -1).join(', ')+' und '+names[names.length-1] : names[0], nt = termOf(s+1);
+  return '<div class="tuda-alert">'+ic('bell')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Jetzt in TUCaN und Moodle anmelden: '+(r.length===1 ? 'eine Klausur' : r.length+' Klausuren')+' im '+esc(nt.short)+'</p>'+
+    '<p class="tuda-alert__text">'+esc(list)+(r.length===1 ? ' läuft' : ' laufen')+' in diesem Semester. Die Klausur schreibst du laut Plan erst im '+esc(nt.label)+', außerhalb des regulären Turnus. Melde dich deshalb schon jetzt in TUCaN und im Moodle-Kurs für das Modul an.</p></div></div>';
+}
+
 /* ---------- Jobs neben dem Studium: laufen über mehrere Semester, zählen keine CP ---------- */
 const JOB_LIMIT = 50;   // Stunden pro Woche aus Studium und Job, ab denen es eng wird
 function jobsIn(s){ return (state.jobs || []).filter(j=>j.from<=s && s<=j.to); }
@@ -4035,7 +4059,7 @@ function renderExams(){
   const mods = modsInSem(s), kind = semKind(s), note = semNote(s);
   if (kind==='leave' && !mods.length){
     $('#ex-sub').textContent = t.short+' · Urlaubssemester';
-    box.innerHTML = '<div class="tuda-card tuda-empty">'+ILL_FIRST+'<h3 class="tuda-empty__title">Urlaubssemester'+esc(note ? ': '+note : '')+'</h3><p class="tuda-empty__text">'+esc(internsIn(s).length ? 'Geplant: '+internsIn(s).map(i=>i.title+(i.weeks ? ' ('+i.weeks+' Wochen)' : '')).join(', ')+'. Klausuren gibt es in diesem Semester keine.' : 'In diesem Semester sind keine Module und keine Klausuren geplant.')+'</p></div>';
+    box.innerHTML = regHintHTML(s)+'<div class="tuda-card tuda-empty">'+ILL_FIRST+'<h3 class="tuda-empty__title">Urlaubssemester'+esc(note ? ': '+note : '')+'</h3><p class="tuda-empty__text">'+esc(internsIn(s).length ? 'Geplant: '+internsIn(s).map(i=>i.title+(i.weeks ? ' ('+i.weeks+' Wochen)' : '')).join(', ')+'. Klausuren gibt es in diesem Semester keine.' : 'In diesem Semester sind keine Module und keine Klausuren geplant.')+'</p></div>';
     afterExams(); return;
   }
   const entries = [], without = [];
@@ -4068,6 +4092,16 @@ function renderExams(){
     }
   } else if (mods.length) sum.push('keine Klausuren');
   $('#ex-sub').textContent = sum.join(' · ');
+  h += regHintHTML(s);
+  const lecEnd = lectureEnd(t.key);
+  if (lecEnd && main.length && !pf.ref){
+    const d = daysBetween(lecEnd, main[0].x.date);
+    h += '<div class="tuda-alert">'+ic('calendar')+'<div class="tuda-alert__content"><p class="tuda-alert__title">'+(d > 0 ? d+(d===1 ? ' Tag' : ' Tage')+' zwischen Vorlesungsende und erster Klausur' : 'Die erste Klausur liegt noch in der Vorlesungszeit')+'</p>'+
+      '<p class="tuda-alert__text">Die Vorlesungen enden am '+fmtD(lecEnd)+', die erste Klausur ist am '+fmtD(main[0].x.date)+'.</p></div></div>';
+  } else if (lecEnd && pf.ref){
+    h += '<div class="tuda-alert">'+ic('calendar')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Die Vorlesungen enden am '+fmtD(lecEnd)+'</p>'+
+      '<p class="tuda-alert__text">Wie viel Zeit bis zur ersten Klausur bleibt, siehst du, sobald der Prüfungsplan für das '+esc(t.label)+' erscheint.</p></div></div>';
+  }
   if (kind!=='study') h += '<div class="tuda-alert'+(kind==='leave' ? ' tuda-alert--warning' : '')+'">'+ic(kind==='leave' ? 'alert-triangle' : SEM_KINDS[kind].icon)+'<div class="tuda-alert__content"><p class="tuda-alert__title">'+esc(SEM_KINDS[kind].long+(note ? ': '+note : ''))+'</p><p class="tuda-alert__text">'+
     esc(kind==='leave' ? 'In diesem Urlaubssemester liegen '+mods.length+(mods.length===1 ? ' Modul. ' : ' Module. ')+SEM_KINDS.leave.hint : SEM_KINDS[kind].hint)+'</p></div></div>';
   if (pf.ref) h += '<div class="tuda-alert">'+ic('info')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Noch kein Prüfungsplan für das '+t.label+'</p><p class="tuda-alert__text">Du siehst die Termine aus dem '+termLabel(pf.plan)+' zur Orientierung. Die echten Termine liegen meist in derselben Phase, Wochentage und Reihenfolge können sich ändern.</p></div></div>';
@@ -4082,7 +4116,7 @@ function renderExams(){
   } else {
     if (main.length) h += '<section class="ex-card strip-sec"><div class="ex-card__hd"><h3>Klausurintervalle</h3>'+
       '<div class="sev-legend"><span class="sev-bad">'+ic('alert-octagon')+'höchstens 1 Tag</span><span class="sev-warn">'+ic('alert-triangle')+'2–3 Tage</span><span class="sev-ok">'+ic('check-circle')+'ab 4 Tagen</span></div></div>'+
-      '<div class="strip-wrap">'+stripHTML(main)+'</div></section>';
+      '<div class="strip-wrap">'+stripHTML(main, pf.ref ? null : lectureEnd(t.key))+'</div></section>';
     const slN = entries.length - main.length;
     h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today)+'</ul></section></div>'+
       '<div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Kalender</h3><p>Klick auf einen Klausurtag springt zum Termin</p></div><div class="months">'+monthsHTML(entries, main, today)+'</div></section>'+
@@ -4091,9 +4125,10 @@ function renderExams(){
   box.innerHTML = h;
   afterExams();
 }
-function stripHTML(main){
+function stripHTML(main, lec){
   const days = [...new Set(main.map(e=>e.x.date))].sort();
-  const first = parseD(days[0]), last = parseD(days[days.length-1]);
+  const lecOk = !!lec && daysBetween(lec, days[0]) >= 1 && daysBetween(lec, days[0]) <= 42;
+  const first = parseD(lecOk ? lec : days[0]), last = parseD(days[days.length-1]);
   const start = addDays(first, -((first.getDay()+6)%7));
   const end = addDays(last, 7 - ((last.getDay()+6)%7));
   const startISO = toISO(start);
@@ -4102,6 +4137,11 @@ function stripHTML(main){
   let h = '<div class="strip" style="min-width:'+Math.max(560, total*16)+'px" role="img" aria-label="Zeitstrahl mit '+days.length+' Klausurtagen">';
   for (let d = start; d < end; d = addDays(d, 7)) h += '<span class="tick" style="left:'+(daysBetween(startISO, toISO(d))/total*100)+'%"><span>KW '+isoWeek(d)+'</span></span>';
   h += '<span class="axis"></span>';
+  if (lecOk){
+    const g = daysBetween(lec, days[0]), a = pos(lec), b = pos(days[0]), txt = g+(g===1 ? ' Tag' : ' Tage');
+    h += '<span class="iv iv-lern" style="left:'+a+'%;width:'+(b-a)+'%" title="'+txt+' zwischen Vorlesungsende ('+fmtD(lec, false)+') und erster Klausur"><span>'+txt+' Lernzeit</span></span>'+
+      '<span class="lec-end" style="left:'+a+'%"><span>Vorlesungsende</span></span>';
+  }
   for (let i=1; i<days.length; i++){
     const g = daysBetween(days[i-1], days[i]), a = pos(days[i-1]), b = pos(days[i]);
     h += '<span class="iv sev-'+sev(g)+'" style="left:'+a+'%;width:'+(b-a)+'%" title="'+g+(g===1?' Tag':' Tage')+' zwischen '+fmtD(days[i-1],false)+' und '+fmtD(days[i],false)+'"><span>'+g+(g>=4?' Tage':' T.')+'</span></span>';
@@ -4233,7 +4273,7 @@ function renderDetail(){
     const a = areaOf(it.ref), custom = !!state.custom[it.ref]; cat = def.cat || 'extra';
     kicker = (a ? AREAS[a].name : CATS[cat].short)+' · '+def.cp+' CP'; title = def.name;
     body += '<dl class="tuda-dl">'+(def.nr?'<dt>Modulnummer</dt><dd>'+esc(def.nr)+'</dd>':'')+(def.group?'<dt>Bereich</dt><dd>'+esc(def.group)+'</dd>':'')+'<dt>Angebot</dt><dd>'+turnusLabel(def.turnus)+'</dd><dt>Geplant im</dt><dd>'+selectHTML('', 'move-item', semOptions(true), it.sem, 'Semester')+'</dd></dl>';
-    if (turnusWarn(def, it.sem)) body += '<div class="tuda-alert tuda-alert--warning">'+ic('alert-triangle')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Angebot im '+turnusLabel(def.turnus)+'</p><p class="tuda-alert__text">Du hast das Modul im '+termOf(it.sem).label+' eingeplant. Prüfungen gibt es oft in beiden Semestern, siehe Termine unten.</p></div></div>';
+    if (turnusWarn(def, it.sem)) body += '<div class="tuda-alert tuda-alert--warning">'+ic('alert-triangle')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Angebot im '+turnusLabel(def.turnus)+'</p><p class="tuda-alert__text">Du hast das Modul im '+termOf(it.sem).label+' eingeplant. Prüfungen gibt es oft in beiden Semestern, siehe Termine unten.'+(it.sem > 1 ? ' Melde dich schon im '+termOf(it.sem-1).label+', wenn die Veranstaltung läuft, in TUCaN und im Moodle-Kurs für das Modul an.' : '')+'</p></div></div>';
     body += statusCtl(it.ref);
     if (def.sub) body += '<p>'+esc(def.sub)+'</p>';
     if (def.note && !def.noExam) body += '<p>'+esc(def.note)+'</p>';
