@@ -1745,6 +1745,9 @@ body.is-resizing-job, body.is-resizing-job * { cursor: ew-resize !important; }
 /* Fortschritt: Kennzahlen und Balken links, Grafik mit 30-CP-Gerade und Regressionsgerade rechts */
 .prog { margin: var(--space-8) 0 var(--space-6); }
 .iv.iv-lern { color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.agenda .ag-lec { display: flex; align-items: center; gap: 8px; padding: 2px 2px 10px; font-size: var(--font-size-sm); line-height: 18px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ag-lec__mark { flex: none; width: 4px; height: 14px; border-radius: 2px; background: var(--primary); }
+.ag-lec__t { font-weight: var(--font-weight-semibold); color: var(--text-primary); }
 .iv.iv-lern span { color: var(--on-primary-subtle); font-weight: var(--font-weight-semibold); }
 .lec-end { position: absolute; top: 46px; height: 20px; margin-left: -2px; border-left: 4px solid var(--primary); border-radius: 2px; }
 .lec-end span { position: absolute; top: 24px; left: 0; transform: translateX(-50%); font-size: 11px; line-height: 14px; font-weight: var(--font-weight-semibold); color: var(--on-primary-subtle); white-space: nowrap; }
@@ -3361,14 +3364,13 @@ function progress(){
   }
   const cumPass = [0], cumPlan = [0];
   for (let s=1; s<=N; s++){ cumPass[s] = cumPass[s-1] + passBy[s]; cumPlan[s] = cumPlan[s-1] + planBy[s]; }
-  // Regressionsgerade (kleinste Quadrate) durch den Start und das Ende jedes abgeschlossenen Semesters
+  // Regressionsgerade (kleinste Quadrate) durch den Ursprung: zu Studienbeginn sind 0 CP erreicht
   const k = cur - 1; let reg = null;
   if (k >= 1 && cumPass[k] > 0){
-    let mx = 0, my = 0; for (let s=0; s<=k; s++){ mx += s; my += cumPass[s]; } mx /= k+1; my /= k+1;
-    let sxy = 0, sxx = 0; for (let s=0; s<=k; s++){ sxy += (s-mx)*(cumPass[s]-my); sxx += (s-mx)*(s-mx); }
-    const b = sxy / sxx, a = my - b*mx;
+    let sxy = 0, sxx = 0; for (let s=1; s<=k; s++){ sxy += s*cumPass[s]; sxx += s*s; }
+    const b = sxy / sxx, a = 0;
     if (b >= 1){
-      const x180 = (180 - a) / b, end = Math.max(cur, Math.ceil(x180 - 1e-9));
+      const x180 = 180 / b, end = Math.max(cur, Math.round(x180));   // gerundet: rechnerisch 6,2 Semester zählen als 6
       let fs = 0; for (let s=1; s<=end; s++) if (!leave(s)) fs++;
       reg = {a, b, x180, end, fs};
     }
@@ -4093,11 +4095,7 @@ function renderExams(){
   } else if (mods.length) sum.push('keine Klausuren');
   $('#ex-sub').textContent = sum.join(' · ');
   h += regHintHTML(s);
-  const lecEnd = lectureEnd(t.key);
-  if (lecEnd && pf.ref){
-    h += '<div class="tuda-alert">'+ic('calendar')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Die Vorlesungen enden am '+fmtD(lecEnd)+'</p>'+
-      '<p class="tuda-alert__text">Wie viel Zeit bis zur ersten Klausur bleibt, siehst du, sobald der Prüfungsplan für das '+esc(t.label)+' erscheint.</p></div></div>';
-  }
+  const lecEnd = lectureEnd(t.key), gapLec = pf.ref ? lectureEnd(pf.plan) : lecEnd;   // ohne eigenen Plan: Abstand wie im Semester des Vorjahresplans
   if (kind!=='study') h += '<div class="tuda-alert'+(kind==='leave' ? ' tuda-alert--warning' : '')+'">'+ic(kind==='leave' ? 'alert-triangle' : SEM_KINDS[kind].icon)+'<div class="tuda-alert__content"><p class="tuda-alert__title">'+esc(SEM_KINDS[kind].long+(note ? ': '+note : ''))+'</p><p class="tuda-alert__text">'+
     esc(kind==='leave' ? 'In diesem Urlaubssemester liegen '+mods.length+(mods.length===1 ? ' Modul. ' : ' Module. ')+SEM_KINDS.leave.hint : SEM_KINDS[kind].hint)+'</p></div></div>';
   if (pf.ref) h += '<div class="tuda-alert">'+ic('info')+'<div class="tuda-alert__content"><p class="tuda-alert__title">Noch kein Prüfungsplan für das '+t.label+'</p><p class="tuda-alert__text">Du siehst die Termine aus dem '+termLabel(pf.plan)+' zur Orientierung. Die echten Termine liegen meist in derselben Phase, Wochentage und Reihenfolge können sich ändern.</p></div></div>';
@@ -4112,9 +4110,9 @@ function renderExams(){
   } else {
     if (main.length) h += '<section class="ex-card strip-sec"><div class="ex-card__hd"><h3>Klausurintervalle</h3>'+
       '<div class="sev-legend"><span class="sev-bad">'+ic('alert-octagon')+'höchstens 1 Tag</span><span class="sev-warn">'+ic('alert-triangle')+'2–3 Tage</span><span class="sev-ok">'+ic('check-circle')+'ab 4 Tagen</span></div></div>'+
-      '<div class="strip-wrap">'+stripHTML(main, pf.ref ? null : lectureEnd(t.key))+'</div></section>';
+      '<div class="strip-wrap">'+stripHTML(main, gapLec)+'</div></section>';
     const slN = entries.length - main.length;
-    h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today, pf.ref ? null : lectureEnd(t.key))+'</ul></section></div>'+
+    h += '<div class="ex-cols"><div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Ablauf</h3><p>'+main.length+(main.length===1?' Klausur':' Klausuren')+(slN?' · '+slN+(slN===1?' Studienleistung':' Studienleistungen'):'')+'</p></div><ul class="tuda-list tuda-list--divided agenda">'+agendaHTML(entries, today, lecEnd, gapLec, pf.ref ? 'bis zur ersten Klausur, geschätzt nach dem '+termShort(pf.plan) : '')+'</ul></section></div>'+
       '<div class="ex-col"><section class="ex-card"><div class="ex-card__hd"><h3>Kalender</h3><p>Klick auf einen Klausurtag springt zum Termin</p></div><div class="months">'+monthsHTML(entries, main, today)+'</div></section>'+
       (without.length ? noExamHTML(without) : '')+'</div></div>';
   }
@@ -4150,18 +4148,18 @@ function stripHTML(main, lec){
   }
   return h + '</div>';
 }
-function agendaHTML(entries, today, lec){
+function agendaHTML(entries, today, lec, gapLec, gapNote){
   const gaps = entries.filter(e=>!e.sl && e.gap!=null).map(e=>e.gap);
-  const firstMain = entries.find(e=>!e.sl), lg = lec && firstMain ? daysBetween(lec, firstMain.x.date) : null, lecOk = lg!=null && lg >= 1 && lg <= 42;
+  const firstMain = entries.find(e=>!e.sl), lg = gapLec && firstMain ? daysBetween(gapLec, firstMain.x.date) : null, lecOk = lg!=null && lg >= 1 && lg <= 42;
   if (lecOk) gaps.push(lg);
   const maxGap = Math.max(1, ...gaps);
-  let h = '';
+  let h = lec ? '<li class="ag-lec"><span class="ag-lec__mark" aria-hidden="true"></span><span class="ag-lec__t">Vorlesungsende</span><span>'+fmtD(lec)+'</span></li>' : '';
   for (const e of entries){
     const lecGap = lecOk && e===firstMain;
     if (lecGap || (!e.sl && e.gap!=null)){
       const g = lecGap ? lg : e.gap, sv = g===0 ? 'bad' : sev(g);
       const label = g===0 ? 'Gleicher Tag' : g===1 ? '1 Tag Abstand' : g+' Tage Abstand';
-      const note = lecGap ? 'nach dem Vorlesungsende am '+fmtD(lec, false) : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
+      const note = lecGap ? (gapNote || 'bis zur ersten Klausur') : g===0 ? (e.overlap ? 'zeitliche Überschneidung' : 'zwei Klausuren an einem Tag') : g===1 ? 'sehr knapp' : g<=3 ? 'knapp' : '';
       h += '<li class="ag-gap sev-'+sv+'">'+ic(SEV_ICON[sv])+'<span>'+label+'</span><span class="gtrack" aria-hidden="true"><i style="width:'+(g===0?100:Math.max(6, g/maxGap*100))+'%"></i></span>'+(note?'<small>'+note+'</small>':'')+'</li>';
     }
     const d = parseD(e.x.date), st = statusOf(e.m.key), tags = [];
